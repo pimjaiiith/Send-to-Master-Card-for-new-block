@@ -842,7 +842,24 @@ async function updateJobAssignment(id, assignedToArray, assignedAt){
   }).eq('id', id);
   if(error) console.error('updateJobReceivedBy error:', error);
 }
+// ลบไฟล์แนบของงานออกจาก Supabase Storage
+async function deleteJobFiles(id){
+  const { data: job, error: readErr } = await sb.from('jobs')
+    .select('new_product_file,master_card_file').eq('id', id).maybeSingle();
+  if(readErr){ console.error('read job files error:', readErr); return; }
+  if(!job) return;
+  const paths = [
+    job.new_product_file && job.new_product_file.path,
+    job.master_card_file && job.master_card_file.path
+  ].filter(Boolean);
+  if(paths.length){
+    const { error } = await sb.storage.from(FILES_BUCKET).remove(paths);
+    if(error) console.error('remove files error:', error);
+  }
+}
+
 async function deleteJob(id){
+  await deleteJobFiles(id);   // ลบไฟล์ทิ้งก่อนเสมอ
   const { error } = await sb.from('jobs').delete().eq('id', id);
   if(error) console.error('deleteJob error:', error);
 }
