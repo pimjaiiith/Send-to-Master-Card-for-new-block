@@ -863,6 +863,29 @@ async function deleteJob(id){
   const { error } = await sb.from('jobs').delete().eq('id', id);
   if(error) console.error('deleteJob error:', error);
 }
+
+// ล้างข้อมูลเก่ากว่า 2 เดือนอัตโนมัติ (กันฐานข้อมูล/Storage เต็ม)
+// - งานค้างคิวที่เก่าเกิน 2 เดือน: ลบไฟล์ใน Storage + ลบงาน
+// - Record data ที่เก่าเกิน 2 เดือน: ลบทิ้ง
+const RETENTION_MONTHS = 2;
+async function cleanupOldData(){
+  try{
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);
+    const cutoffIso = cutoff.toISOString();
+
+    const { data: oldJobs, error: jobsErr } = await sb.from('jobs').select('id').lt('created_at', cutoffIso);
+    if(jobsErr){ console.error('cleanup read jobs error:', jobsErr); }
+    else{
+      for(const j of (oldJobs || [])) await deleteJob(j.id);
+    }
+
+    const { error: recErr } = await sb.from('records').delete().lt('sent_date', cutoffIso);
+    if(recErr) console.error('cleanup records error:', recErr);
+  }catch(e){
+    console.error('cleanupOldData error:', e);
+  }
+}
   async function deleteRecord(id){
   const { error } = await sb.from('records').delete().eq('id', id);
   if(error) console.error('deleteRecord error:', error);
@@ -2088,6 +2111,7 @@ async function renderSummaryChart(){
   renderCustDropdown();
   renderCustTable();
   initSummaryControls();
+  cleanupOldData();   // ไม่ต้องรอ ทำงานเบื้องหลัง
 })();
 </script>
 </body>
